@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="每日打卡">
+<meta name="theme-color" content="#000000">
+<title>每日打卡＋報表</title>
+<style>
+/* ===== 設計系統（對應 SwiftUI 的 DS） ===== */
+:root{
+  --bg-primary:#000000;
+  --bg-secondary:#111111;
+  --bg-tertiary:#1a1a1a;
+  --bg-card:#222222;
+  --border:#333333;
+  --text-primary:#ffffff;
+  --text-secondary:#cccccc;
+  --text-tertiary:#888888;
+  --accent:#ffcc66;
+  --success:#90ee90;
+  --error:#ff6666;
+  --warning:#ffa500;
+
+  --radius-md:8px;
+  --radius-lg:12px;
+
+  --fs-xs:11px;
+  --fs-sm:13px;
+  --fs-md:14px;
+  --fs-base:16px;
+  --fs-lg:18px;
+  --fs-xl:22px;
+
+  --ease:.2s ease;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang TC','Microsoft JhengHei',sans-serif;
+  background:var(--bg-primary);
+  color:var(--text-secondary);
+  font-size:var(--fs-base);
+  line-height:1.6;
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  padding-bottom:40px;
+}
+
+.shell{
+  max-width:640px;
+  margin:0 auto;
+  padding:0 20px;
+}
+
+/* ===== 標題 ===== */
+.app-header{
+  font-size:var(--fs-xl);
+  font-weight:700;
+  color:var(--text-primary);
+  text-align:center;
+  padding:15px 0 12px;
+  letter-spacing:.3px;
+}
+
+/* ===== 分頁（segmented control） ===== */
+.segmented{
+  display:flex;
+  gap:2px;
+  background:var(--bg-secondary);
+  border-radius:9px;
+  padding:2px;
+  margin-bottom:6px;
+}
+.segmented button{
+  flex:1;
+  border:none;
+  background:transparent;
+  color:var(--text-secondary);
+  font-size:var(--fs-md);
+  font-weight:500;
+  padding:8px 4px;
+  border-radius:7px;
+  cursor:pointer;
+  transition:background var(--ease),color var(--ease);
+  margin:0;
+  box-shadow:none;
+  font-family:inherit;
+}
+.segmented button:hover{color:var(--text-primary);}
+.segmented button.active{
+  background:var(--bg-card);
+  color:var(--text-primary);
+  font-weight:600;
+}
+.segmented.compact button{font-size:var(--fs-sm);padding:7px 2px;}
+
+/* ===== 通知條 ===== */
+#notice{
+  text-align:center;
+  font-weight:700;
+  font-size:var(--fs-base);
+  color:var(--success);
+  max-height:0;
+  overflow:hidden;
+  background:var(--bg-secondary);
+  transition:max-height var(--ease),padding var(--ease),opacity var(--ease);
+  opacity:0;
+}
+#notice.show{
+  max-height:60px;
+  padding:8px 0;
+  opacity:1;
+}
+
+/* ===== 通用按鈕（對應 CustomButtonStyle） ===== */
+.btn{
+  display:block;
+  width:100%;
+  font-size:var(--fs-base);
+  font-weight:500;
+  color:var(--text-secondary);
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  padding:16px;
+  cursor:pointer;
+  transition:all var(--ease);
+  text-align:center;
+  font-family:inherit;
+  margin:0;
+}
+.btn:hover{border-color:var(--accent);color:var(--text-primary);}
+.btn:active{
+  color:var(--accent);
+  border-color:var(--accent);
+  border-width:2px;
+  padding:15px;
+  transform:scale(.995);
+}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+
+.btn-danger{
+  background:transparent;
+  border:2px solid var(--error);
+  color:var(--error);
+  font-weight:700;
+  padding:15px;
+}
+.btn-danger:hover{background:rgba(255,102,102,.1);border-color:var(--error);color:var(--error);}
+.btn-danger:active{background:rgba(255,102,102,.2);color:var(--error);padding:15px;}
+
+/* ===== 頁面 ===== */
+.page{display:none;padding-top:12px;}
+.page.active{display:block;animation:fadeIn var(--ease);}
+
+.stack-16{display:flex;flex-direction:column;gap:16px;}
+.stack-12{display:flex;flex-direction:column;gap:12px;}
+
+.idle-badge{
+  font-size:var(--fs-md);
+  font-weight:700;
+  color:var(--warning);
+  text-align:center;
+  padding:10px 12px;
+  background:rgba(255,165,0,.12);
+  border-radius:10px;
+  animation:pulse 2.4s infinite;
+}
+.idle-badge:empty{display:none;}
+
+/* 任務選擇（對應 Menu） */
+.task-picker{position:relative;width:100%;}
+.task-picker select{
+  width:100%;
+  appearance:none;
+  -webkit-appearance:none;
+  font-family:inherit;
+  font-size:var(--fs-base);
+  color:var(--text-secondary);
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  padding:16px;
+  padding-right:44px;
+  cursor:pointer;
+  transition:border-color var(--ease);
+}
+.task-picker select:focus{
+  outline:none;
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(255,204,102,.1);
+}
+.task-picker::after{
+  content:'';
+  position:absolute;
+  right:18px;
+  top:50%;
+  width:8px;
+  height:8px;
+  border-right:2px solid var(--text-tertiary);
+  border-bottom:2px solid var(--text-tertiary);
+  transform:translateY(-70%) rotate(45deg);
+  pointer-events:none;
+}
+
+.section-title{
+  font-size:var(--fs-lg);
+  font-weight:600;
+  color:var(--text-primary);
+  text-align:center;
+  padding-bottom:4px;
+}
+
+/* ===== 紀錄列表 ===== */
+.entries-box{
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  padding:8px;
+  min-height:150px;
+  max-height:350px;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+}
+.entries-box::-webkit-scrollbar{width:6px;}
+.entries-box::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+
+.entry{
+  padding:10px 40px 10px 12px;
+  position:relative;
+  border-bottom:1px solid var(--border);
+}
+.entry:last-child{border-bottom:none;}
+.entry .task{
+  font-size:15px;
+  color:var(--text-secondary);
+  word-break:break-word;
+}
+.entry .meta{
+  font-size:var(--fs-sm);
+  color:var(--text-tertiary);
+  padding-left:1em;
+  word-break:break-word;
+}
+.entry .meta.active{color:var(--warning);}
+
+.entry .del{
+  position:absolute;
+  top:8px;
+  right:6px;
+  width:28px;
+  height:28px;
+  line-height:26px;
+  text-align:center;
+  border:1px solid transparent;
+  background:transparent;
+  color:var(--text-tertiary);
+  border-radius:50%;
+  font-size:13px;
+  cursor:pointer;
+  opacity:0;
+  transition:all var(--ease);
+  margin:0;
+  padding:0;
+  box-shadow:none;
+}
+@media (hover:none){.entry .del{opacity:.55;}}
+@media (hover:hover){.entry:hover .del{opacity:1;}}
+.entry .del:hover{color:var(--error);border-color:var(--error);}
+.entry .del:active{transform:scale(.9);}
+
+.empty-tip{
+  text-align:center;
+  color:var(--text-tertiary);
+  font-size:var(--fs-md);
+  padding:40px 0;
+}
+
+/* ===== 摘要卡 ===== */
+.summary-card{
+  background:var(--bg-card);
+  border-radius:10px;
+  padding:14px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.summary-range{
+  font-size:var(--fs-md);
+  font-weight:600;
+  color:var(--text-primary);
+}
+.summary-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.summary-days{font-size:var(--fs-sm);color:var(--text-tertiary);}
+.summary-total{font-size:var(--fs-md);font-weight:700;color:var(--accent);}
+
+/* ===== 表格（今日報表） ===== */
+.report-table{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  background:var(--bg-secondary);
+  border:0.5px solid var(--border);
+  border-radius:var(--radius-md);
+  overflow:hidden;
+}
+.report-table .cell{
+  padding:10px 4px;
+  text-align:center;
+  border:0.5px solid var(--border);
+  font-size:15px;
+  color:var(--text-secondary);
+  word-break:break-word;
+}
+.report-table .cell.h{
+  font-size:var(--fs-sm);
+  font-weight:700;
+  color:var(--text-primary);
+}
+.report-table .cell.t{
+  font-size:15px;
+  font-weight:700;
+  color:var(--accent);
+}
+
+/* ===== 每日明細卡片 ===== */
+.day-card{
+  background:var(--bg-card);
+  border-radius:10px;
+  overflow:hidden;
+}
+.day-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:14px;
+  cursor:pointer;
+  user-select:none;
+  transition:background var(--ease);
+}
+.day-head:hover{background:rgba(255,255,255,.03);}
+.day-head .left{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.day-head .title{
+  font-size:15px;
+  font-weight:600;
+  color:var(--text-primary);
+}
+.day-head .total{font-size:var(--fs-sm);color:var(--text-tertiary);}
+.day-head .chev{
+  width:8px;height:8px;
+  border-right:2px solid var(--text-tertiary);
+  border-bottom:2px solid var(--text-tertiary);
+  transform:rotate(45deg);
+  transition:transform var(--ease);
+  margin-right:4px;
+  flex-shrink:0;
+}
+.day-card.open .day-head .chev{transform:rotate(-135deg);}
+
+.day-body{
+  display:none;
+  background:var(--bg-tertiary);
+  padding-bottom:6px;
+}
+.day-card.open .day-body{display:block;animation:fadeIn var(--ease);}
+
+.day-row{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px;
+  padding:8px 14px;
+  border-bottom:1px solid rgba(255,255,255,.04);
+}
+.day-row:last-child{border-bottom:none;}
+.day-row .n{font-size:var(--fs-md);color:var(--text-secondary);flex:1;word-break:break-word;}
+.day-row .r{display:flex;flex-direction:column;align-items:flex-end;gap:2px;}
+.day-row .d{font-size:var(--fs-md);font-weight:500;color:var(--accent);white-space:nowrap;}
+.day-row .t{font-size:var(--fs-xs);color:var(--text-tertiary);white-space:nowrap;}
+
+.mt-8{margin-top:8px;}
+.mt-12{margin-top:12px;}
+.mt-20{margin-top:20px;}
+
+/* ===== 登入畫面 ===== */
+#authScreen{
+  max-width:420px;
+  margin:0 auto;
+  padding:0 20px;
+  animation:fadeIn var(--ease);
+}
+#authScreen .logo{font-size:52px;line-height:1;text-align:center;margin-top:40px;}
+#authScreen .brand-title{
+  font-size:var(--fs-xl);
+  font-weight:700;
+  color:var(--text-primary);
+  text-align:center;
+  margin-top:8px;
+}
+#authScreen .brand-sub{
+  font-size:var(--fs-sm);
+  color:var(--text-tertiary);
+  text-align:center;
+  margin-top:4px;
+  margin-bottom:28px;
+}
+.field{margin-bottom:10px;}
+.field label{
+  display:block;
+  font-size:var(--fs-sm);
+  color:var(--text-tertiary);
+  margin-bottom:5px;
+}
+.field input{
+  width:100%;
+  padding:15px;
+  font-size:var(--fs-base);
+  font-family:inherit;
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  color:var(--text-primary);
+  outline:none;
+  transition:border-color var(--ease),box-shadow var(--ease);
+  -webkit-appearance:none;
+}
+.field input::placeholder{color:#555;}
+.field input:focus{
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(255,204,102,.1);
+}
+.btn-accent{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#000;
+  font-weight:700;
+  margin-top:16px;
+}
+.btn-accent:hover{background:var(--accent);color:#000;filter:brightness(1.08);}
+.btn-accent:active{color:#000;border-color:var(--accent);}
+
+#authMsg{
+  text-align:center;
+  min-height:22px;
+  font-size:var(--fs-sm);
+  color:var(--error);
+  margin-bottom:10px;
+  line-height:1.5;
+}
+.auth-foot{
+  text-align:center;
+  font-size:12px;
+  color:#666;
+  margin-top:16px;
+  line-height:1.6;
+}
+
+/* ===== 頂部使用者列 ===== */
+#topBar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:8px 12px;
+  margin:10px 0 6px;
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  font-size:var(--fs-sm);
+}
+#topBar .who{display:flex;align-items:center;gap:6px;min-width:0;}
+#syncDot{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--success);
+  flex-shrink:0;
+  transition:background var(--ease);
+}
+#userEmail{
+  color:var(--text-tertiary);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#btnLogout{
+  margin:0;
+  padding:5px 12px;
+  font-size:12px;
+  font-family:inherit;
+  background:transparent;
+  border:1px solid var(--border);
+  color:var(--text-secondary);
+  border-radius:6px;
+  cursor:pointer;
+  transition:all var(--ease);
+  white-space:nowrap;
+}
+#btnLogout:hover{border-color:var(--accent);color:var(--text-primary);}
+
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.72;}}
+
+@media (max-width:400px){
+  .shell{padding:0 15px;}
+  .app-header{font-size:20px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== 登入畫面（預設顯示） ==================== -->
+<div id="authScreen">
+  <div class="logo">✅</div>
+  <div class="brand-title">每日打卡</div>
+  <div class="brand-sub">登入後，所有裝置自動同步</div>
+
+  <div id="authMsg"></div>
+
+  <div class="field">
+    <label for="email">電子郵件</label>
+    <input id="email" type="email" placeholder="you@example.com" autocomplete="username">
+  </div>
+
+  <div class="field">
+    <label for="password">密碼</label>
+    <input id="password" type="password" placeholder="至少 6 個字元" autocomplete="current-password">
+  </div>
+
+  <button class="btn btn-accent" id="btnLogin">登入</button>
+  <button class="btn mt-12" id="btnSignup">建立新帳號</button>
+  <button class="btn mt-12" id="btnReset">忘記密碼</button>
+
+  <div class="auth-foot">資料存在你自己的雲端帳號，其他人看不到。</div>
+</div>
+
+<!-- ==================== 主畫面 ==================== -->
+<div class="shell" id="appShell" style="display:none;">
+
+  <div id="topBar">
+    <div class="who">
+      <span id="syncDot"></span>
+      <span id="userEmail">—</span>
+    </div>
+    <button id="btnLogout">登出</button>
+  </div>
+
+  <div class="app-header">✅ 每日打卡與報表</div>
+
+  <div class="segmented" id="mainTabs">
+    <button class="active" onclick="switchTab(0)">📌 打卡</button>
+    <button onclick="switchTab(1)">📊 報表</button>
+  </div>
+
+  <div id="notice"></div>
+
+  <!-- ========== 打卡頁 ========== -->
+  <section class="page active" id="page0">
+    <div class="stack-16">
+      <div class="idle-badge" id="idleTime"></div>
+
+      <div class="task-picker">
+        <select id="taskSelect"></select>
+      </div>
+
+      <div class="stack-12">
+        <button class="btn" id="btnStart">▶️ 開始任務</button>
+        <button class="btn" id="btnEnd">⏹ 結束任務</button>
+      </div>
+
+      <div class="section-title">📅 時間規劃</div>
+
+      <div class="entries-box" id="entriesBox"></div>
+
+      <button class="btn btn-danger" onclick="clearEntriesOnly()">🗑 清空全部紀錄</button>
+    </div>
+  </section>
+
+  <!-- ========== 報表頁 ========== -->
+  <section class="page" id="page1">
+    <div class="stack-16">
+      <div class="segmented compact" id="rangeTabs">
+        <button onclick="setRange('firstHalf')">上半月</button>
+        <button onclick="setRange('secondHalf')">下半月</button>
+        <button class="active" onclick="setRange('month')">本月</button>
+        <button onclick="setRange('year')">本年</button>
+      </div>
+
+      <div class="summary-card">
+        <div class="summary-range" id="rangeText"></div>
+        <div class="summary-row">
+          <div class="summary-days" id="rangeDays"></div>
+          <div class="summary-total" id="rangeTotal"></div>
+        </div>
+      </div>
+
+      <div class="section-title mt-8">📆 每日明細</div>
+
+      <div class="stack-12">
+        <button class="btn" id="btnDailyReport">📅 生成今日報表</button>
+        <button class="btn" id="btnCopyReport">📋 複製報表</button>
+      </div>
+
+      <div id="todayReport"></div>
+
+      <div id="dayCards"></div>
+
+      <button class="btn btn-danger mt-20" onclick="clearHistoryOnly()">🗑 清除報表紀錄</button>
+    </div>
+  </section>
+
+</div>
+
+<!-- ==================== 設定區 ==================== -->
+<script>
+window.APP_CONFIG = {
+  SUPABASE_URL:      'https://cvuibkgrqbiqcgjfumsb.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_rNXg3HcZUlfv2qUUV3ihJA_6ZJvCMa2',
+  TABLE:             'entries'
+};
+</script>
+
+<!-- Supabase SDK -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+/* ==========================================================
+   0. 初始化
+   ========================================================== */
+const CFG = window.APP_CONFIG;
+const configured =
+  CFG.SUPABASE_URL.includes('supabase.co') &&
+  !CFG.SUPABASE_URL.includes('xxxxxxxxxxxx') &&
+  !CFG.SUPABASE_ANON_KEY.includes('REPLACE_ME');
+
+let db = null;
+if (configured) {
+  db = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+}
+
+const TASKS = [
+  '🎨 畫畫','🛌 休息','🖋 刺青','🏃 運動','🎥 拍片',
+  '📖 復盤','🛁 洗澡','🍚 吃飯','🧹 整理','💪 練功',
+  '🧘 內在','🌍 外在','👥 客源','📝 規劃','💰 記帳'
+];
+
+/* ==========================================================
+   1. 時間工具
+   ========================================================== */
+function timePeriod(d){
+  const h = d.getHours();
+  if (h < 6)  return '凌晨';
+  if (h < 12) return '早上';
+  if (h < 18) return '下午';
+  return '晚上';
+}
+function pad2(n){ return String(n).padStart(2,'0'); }
+function formatTime(d){
+  return `${timePeriod(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+function formatDuration(ms){
+  const neg = ms < 0;
+  const totalSec = Math.floor(Math.abs(ms) / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${neg ? '-' : ''}${h}小時${m}分${s}秒`;
+}
+function startOfDay(d){
+  const t = new Date(d);
+  t.setHours(0,0,0,0);
+  return t;
+}
+const WEEK = ['週日','週一','週二','週三','週四','週五','週六'];
+function dayTitle(d){
+  return `${d.getFullYear()}/${pad2(d.getMonth()+1)}/${pad2(d.getDate())} ${WEEK[d.getDay()]}`;
+}
+function shortDayWithWeek(d){
+  return `${d.getMonth()+1}/${d.getDate()} (${WEEK[d.getDay()].replace('週','')})`;
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[c]);
+}
+
+/* ==========================================================
+   2. 台灣行事曆範圍（對應 TWCalendar）
+   ========================================================== */
+const TWCalendar = {
+  firstHalf(ref = new Date()){
+    const start = new Date(ref.getFullYear(), ref.getMonth(), 1);
+    const mid   = new Date(ref.getFullYear(), ref.getMonth(), 16);
+    return { start, end: mid };
+  },
+  secondHalf(ref = new Date()){
+    const mid = new Date(ref.getFullYear(), ref.getMonth(), 16);
+    const end = new Date(ref.getFullYear(), ref.getMonth() + 1, 1);
+    return { start: mid, end };
+  },
+  month(ref = new Date()){
+    const start = new Date(ref.getFullYear(), ref.getMonth(), 1);
+    const end   = new Date(ref.getFullYear(), ref.getMonth() + 1, 1);
+    return { start, end };
+  },
+  year(ref = new Date()){
+    const start = new Date(ref.getFullYear(), 0, 1);
+    const end   = new Date(ref.getFullYear() + 1, 0, 1);
+    return { start, end };
+  }
+};
+
+const RANGE_LABEL = {
+  firstHalf:  '上半月',
+  secondHalf: '下半月',
+  month:      '本月',
+  year:       '本年'
+};
+
+function rangeInterval(key){
+  return TWCalendar[key] ? TWCalendar[key](new Date()) : TWCalendar.month();
+}
+
+/* ==========================================================
+   3. 狀態
+   ========================================================== */
+let ENTRIES       = [];
+let selectedTask  = TASKS[0];
+let selectedRange = 'month';
+let reportRows    = [];
+let reportTotal   = '';
+let reportIdle    = '';
+let hasReport     = false;
+
+const STORAGE_KEY = 'taskEntries';
+const CACHE_KEY   = 'taskEntries.cache';
+
+/* ==========================================================
+   4. DOM
+   ========================================================== */
+const $ = id => document.getElementById(id);
+const noticeEl   = $('notice');
+const idleEl     = $('idleTime');
+const entriesBox = $('entriesBox');
+const todayEl    = $('todayReport');
+const dayCardsEl = $('dayCards');
+
+/* ==========================================================
+   5. 帳號 UI
+   ========================================================== */
+function setAuthMsg(text, ok){
+  const el = $('authMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color = ok ? 'var(--success)' : 'var(--error)';
+}
+
+function authBusy(busy){
+  ['btnLogin','btnSignup','btnReset'].forEach(id => {
+    const b = $(id); if (b) b.disabled = busy;
+  });
+}
+
+function setSync(state){
+  const dot = $('syncDot');
+  if (!dot) return;
+  dot.style.background =
+    state === 'ok' ? 'var(--success)' :
+    state === 'syncing' ? 'var(--warning)' : 'var(--error)';
+  dot.style.animation = state === 'syncing' ? 'pulse 1s infinite' : 'none';
+  dot.title = state === 'ok' ? '已同步' : state === 'syncing' ? '同步中…' : '離線';
+}
+
+async function login(){
+  if (!db) return setAuthMsg('尚未設定 Supabase。');
+  const email = $('email').value.trim();
+  const password = $('password').value;
+  if (!email || !password) return setAuthMsg('請填寫電子郵件與密碼。');
+
+  authBusy(true); setAuthMsg('');
+  const { error } = await db.auth.signInWithPassword({ email, password });
+  authBusy(false);
+  if (error) setAuthMsg(translateAuthError(error.message));
+}
+
+async function signup(){
+  if (!db) return setAuthMsg('尚未設定 Supabase。');
+  const email = $('email').value.trim();
+  const password = $('password').value;
+  if (!email || !password) return setAuthMsg('請填寫電子郵件與密碼。');
+  if (password.length < 6) return setAuthMsg('密碼至少要 6 個字元。');
+
+  authBusy(true); setAuthMsg('');
+  const { data, error } = await db.auth.signUp({ email, password });
+  authBusy(false);
+  if (error) return setAuthMsg(translateAuthError(error.message));
+
+  if (data.session) setAuthMsg('帳號已建立，正在登入…', true);
+  else setAuthMsg('註冊成功！請到信箱點確認連結，再回來登入。', true);
+}
+
+async function resetPassword(){
+  if (!db) return setAuthMsg('尚未設定 Supabase。');
+  const email = $('email').value.trim();
+  if (!email) return setAuthMsg('請先填寫電子郵件。');
+
+  authBusy(true);
+  const { error } = await db.auth.resetPasswordForEmail(email, {
+    redirectTo: location.origin + location.pathname
+  });
+  authBusy(false);
+  if (error) setAuthMsg(translateAuthError(error.message));
+  else setAuthMsg('重設密碼信件已寄出，請檢查信箱。', true);
+}
+
+async function logout(){
+  if (!db) return;
+  if (!confirm('確定要登出嗎？紀錄已同步到雲端，不會遺失。')) return;
+  await db.auth.signOut();
+}
+
+function translateAuthError(msg){
+  const m = (msg || '').toLowerCase();
+  if (m.includes('invalid login credentials')) return '電子郵件或密碼錯誤。';
+  if (m.includes('email not confirmed'))       return '信箱尚未驗證，請先點確認連結。';
+  if (m.includes('user already registered'))   return '這個信箱已註冊過，請直接登入。';
+  if (m.includes('password should be at least')) return '密碼太短，至少要 6 個字元。';
+  if (m.includes('unable to validate email'))  return '電子郵件格式不正確。';
+  if (m.includes('rate limit') || m.includes('too many')) return '嘗試太多次，請稍後再試。';
+  if (m.includes('failed to fetch'))           return '連不上伺服器，請檢查網路。';
+  return msg;
+}
+
+/* ==========================================================
+   6. 資料層
+   ========================================================== */
+function readCache(){
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '[]'); }
+  catch { return []; }
+}
+function writeCache(list){
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(list)); } catch {}
+}
+
+function rowToEntry(r){
+  return {
+    id: r.id,
+    task: r.task,
+    startAt: r.start_at,
+    endAt: r.end_at,
+    ms: typeof r.duration_ms === 'number' ? r.duration_ms : null
+  };
+}
+
+async function fetchEntries(){
+  if (!db) return;
+  setSync('syncing');
+  const { data, error } = await db
+    .from(CFG.TABLE)
+    .select('*')
+    .order('start_at', { ascending: false });
+
+  if (error){
+    console.error('[fetch]', error);
+    setSync('offline');
+    showNotice('讀取失敗，顯示本地資料', 'var(--error)');
+    return;
+  }
+  ENTRIES = (data || []).map(rowToEntry);
+  writeCache(ENTRIES);
+  setSync('ok');
+  renderAll();
+}
+
+// 舊版 localStorage 資料一次性上傳
+async function migrateLocalData(userId){
+  let old = [];
+  try { old = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { old = []; }
+  if (!Array.isArray(old) || !old.length) return;
+
+  const rows = old
+    .filter(e => e && e.task && (e.startDate || e.start))
+    .map(e => ({
+      user_id: userId,
+      task: e.task,
+      start_at: isoOrNull(e.startDate, e.start),
+      end_at: isoOrNull(e.endDate, e.end),
+      duration_ms: typeof e.ms === 'number' ? e.ms : null
+    }))
+    .filter(r => r.start_at);
+
+  if (!rows.length) return;
+
+  const { error } = await db.from(CFG.TABLE).insert(rows);
+  if (error){ console.error('[migrate]', error); return; }
+
+  try {
+    localStorage.setItem(STORAGE_KEY + '.backup', JSON.stringify(old));
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {}
+  showNotice(`已匯入 ${rows.length} 筆舊紀錄`, 'var(--success)');
+  fetchEntries();
+}
+
+function isoOrNull(iso, human){
+  if (iso){
+    const d = new Date(iso);
+    if (!isNaN(d)) return d.toISOString();
+  }
+  if (human){
+    const m = String(human).match(/(\d{2}):(\d{2}):(\d{2})/);
+    if (m){
+      const d = new Date();
+      let h = parseInt(m[1], 10);
+      if (/下午|晚上/.test(human) && h < 12) h += 12;
+      if (/凌晨|早上/.test(human) && h === 12) h = 0;
+      d.setHours(h, parseInt(m[2], 10), parseInt(m[3], 10), 0);
+      return d.toISOString();
+    }
+  }
+  return null;
+}
+
+async function addEntry(task){
+  if (!db) return null;
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return null;
+
+  setSync('syncing');
+  const { data, error } = await db.from(CFG.TABLE).insert({
+    user_id: user.id,
+    task,
+    start_at: new Date().toISOString()
+  }).select().single();
+
+  if (error){
+    console.error('[insert]', error);
+    setSync('offline');
+    showNotice('寫入失敗，請檢查網路', 'var(--error)');
+    return null;
+  }
+  setSync('ok');
+  return data;
+}
+
+async function finishEntry(id, endDate, ms){
+  if (!db) return false;
+  setSync('syncing');
+  const { error } = await db.from(CFG.TABLE).update({
+    end_at: endDate.toISOString(),
+    duration_ms: ms
+  }).eq('id', id);
+
+  if (error){
+    console.error('[update]', error);
+    setSync('offline');
+    showNotice('同步失敗，請檢查網路', 'var(--error)');
+    return false;
+  }
+  setSync('ok');
+  return true;
+}
+
+async function removeEntry(id){
+  if (!db) return;
+  if (!confirm('刪除這筆紀錄？')) return;
+
+  setSync('syncing');
+  const { error } = await db.from(CFG.TABLE).delete().eq('id', id);
+  if (error){
+    console.error('[delete]', error);
+    setSync('offline');
+    showNotice('刪除失敗', 'var(--error)');
+    return;
+  }
+  ENTRIES = ENTRIES.filter(e => e.id !== id);
+  writeCache(ENTRIES);
+  setSync('ok');
+  renderAll();
+  showNotice('✅ 已刪除');
+}
+
+async function clearEntriesOnly(){
+  if (!db) return;
+  if (!confirm('確定要清空打卡紀錄嗎？此操作無法復原。')) return;
+
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return;
+
+  setSync('syncing');
+  const { error } = await db.from(CFG.TABLE).delete().eq('user_id', user.id);
+  if (error){
+    console.error('[clear]', error);
+    setSync('offline');
+    showNotice('清空失敗', 'var(--error)');
+    return;
+  }
+  ENTRIES = [];
+  writeCache(ENTRIES);
+  setSync('ok');
+  renderAll();
+  showNotice('✅ 打卡紀錄已清空');
+}
+
+function clearHistoryOnly(){
+  if (!confirm('確定要清除報表紀錄嗎？\n（雲端架構下，打卡紀錄與報表是同一份資料，會一併清除）')) return;
+  clearEntriesOnly();
+}
+
+/* ==========================================================
+   7. 查詢工具
+   ========================================================== */
+function activeEntry(){
+  return ENTRIES.find(e => !e.endAt) || null;
+}
+
+function entriesInRange(range){
+  const { start, end } = rangeInterval(range);
+  return ENTRIES.filter(e => {
+    const d = new Date(e.startAt);
+    return d >= start && d < end && typeof e.ms === 'number';
+  });
+}
+
+function entriesOfToday(){
+  const s = startOfDay(new Date());
+  return ENTRIES.filter(e => new Date(e.startAt) >= s);
+}
+
+/* ==========================================================
+   8. 渲染
+   ========================================================== */
+function showNotice(text, color){
+  noticeEl.textContent = text;
+  noticeEl.style.color = color || 'var(--success)';
+  noticeEl.classList.add('show');
+  clearTimeout(showNotice._t);
+  showNotice._t = setTimeout(() => {
+    noticeEl.classList.remove('show');
+  }, 2000);
+}
+
+function renderIdleTime(){
+  if (!idleEl) return;
+  const act = activeEntry();
+  if (act){ idleEl.textContent = ''; return; }
+
+  const now = new Date();
+  const elapsed = now - startOfDay(now);
+  const totalTaskMs = entriesOfToday()
+    .filter(e => typeof e.ms === 'number')
+    .reduce((a, e) => a + e.ms, 0);
+
+  idleEl.textContent = `⏳ 閒置時間：${formatDuration(elapsed - totalTaskMs)}`;
+}
+
+function renderEntries(){
+  const list = entriesOfToday()
+    .slice()
+    .sort((a,b) => new Date(b.startAt) - new Date(a.startAt));
+
+  if (!list.length){
+    entriesBox.innerHTML = '<div class="empty-tip">尚無紀錄</div>';
+    renderIdleTime();
+    return;
+  }
+
+  entriesBox.innerHTML = '';
+  list.forEach(e => {
+    const box = document.createElement('div');
+    box.className = 'entry';
+
+    const taskEl = document.createElement('div');
+    taskEl.className = 'task';
+    taskEl.textContent = e.task;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'meta' + (e.endAt ? '' : ' active');
+
+    if (e.endAt){
+      metaEl.textContent =
+        `${formatTime(new Date(e.startAt))} → ${formatTime(new Date(e.endAt))} | ${formatDuration(e.ms || 0)}`;
+    } else {
+      metaEl.textContent = `${formatTime(new Date(e.startAt))} → (進行中...)`;
+    }
+
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '✕';
+    del.title = '刪除';
+    del.onclick = ev => { ev.stopPropagation(); removeEntry(e.id); };
+
+    box.appendChild(taskEl);
+    box.appendChild(metaEl);
+    box.appendChild(del);
+    entriesBox.appendChild(box);
+  });
+
+  renderIdleTime();
+}
+
+function renderSummary(){
+  const { start, end } = rangeInterval(selectedRange);
+  const lastDay = new Date(end.getTime() - 1000);
+  const list = entriesInRange(selectedRange);
+
+  const total = list.reduce((a, e) => a + e.ms, 0);
+  const days = new Set(list.map(e => startOfDay(new Date(e.startAt)).getTime())).size;
+
+  $('rangeText').textContent = `${shortDayWithWeek(start)} ～ ${shortDayWithWeek(lastDay)}`;
+  $('rangeDays').textContent = `📅 ${days} 天有紀錄`;
+  $('rangeTotal').textContent = `總計 ${formatDuration(total)}`;
+}
+
+function renderDayCards(){
+  const list = entriesInRange(selectedRange);
+
+  if (!list.length){
+    dayCardsEl.innerHTML =
+      '<div class="empty-tip" style="padding:24px 0;">此範圍內尚無每日明細</div>';
+    return;
+  }
+
+  const grouped = {};
+  list.forEach(e => {
+    const k = startOfDay(new Date(e.startAt)).getTime();
+    (grouped[k] = grouped[k] || []).push(e);
+  });
+
+  const days = Object.keys(grouped)
+    .map(k => ({
+      date: new Date(parseInt(k, 10)),
+      entries: grouped[k].sort((a,b) => new Date(a.startAt) - new Date(b.startAt))
+    }))
+    .sort((a,b) => b.date - a.date);
+
+  dayCardsEl.innerHTML = '';
+  days.forEach((day, i) => {
+    const total = day.entries.reduce((a, e) => a + (e.ms || 0), 0);
+
+    const card = document.createElement('div');
+    card.className = 'day-card';
+    card.style.marginTop = i === 0 ? '0' : '12px';
+
+    const head = document.createElement('div');
+    head.className = 'day-head';
+    head.innerHTML = `
+      <div class="left">
+        <div class="title">${dayTitle(day.date)}</div>
+        <div class="total">總計：${formatDuration(total)}</div>
+      </div>
+      <div class="chev"></div>`;
+
+    const body = document.createElement('div');
+    body.className = 'day-body';
+
+    day.entries.forEach(e => {
+      const row = document.createElement('div');
+      row.className = 'day-row';
+      row.innerHTML = `
+        <div class="n">${escapeHtml(e.task)}</div>
+        <div class="r">
+          <div class="d">${formatDuration(e.ms || 0)}</div>
+          <div class="t">${formatTime(new Date(e.startAt))}${e.endAt ? ' → ' + formatTime(new Date(e.endAt)) : ''}</div>
+        </div>`;
+      body.appendChild(row);
+    });
+
+    head.onclick = () => card.classList.toggle('open');
+
+    card.appendChild(head);
+    card.appendChild(body);
+    dayCardsEl.appendChild(card);
+  });
+}
+
+function renderTodayReport(){
+  if (!hasReport){ todayEl.innerHTML = ''; return; }
+
+  let html = '<div class="report-table">';
+  html += '<div class="cell h">任務</div><div class="cell h">累計時長</div>';
+  reportRows.forEach(r => {
+    html += `<div class="cell">${escapeHtml(r.task)}</div><div class="cell">${r.duration}</div>`;
+  });
+  html += `<div class="cell t">總時長</div><div class="cell t">${reportTotal}</div>`;
+  html += `<div class="cell t">閒置時間</div><div class="cell t">${reportIdle}</div>`;
+  html += '</div>';
+  todayEl.innerHTML = html;
+}
+
+function renderAll(){
+  if (!entriesBox) return;
+  renderEntries();
+  renderSummary();
+  renderDayCards();
+  renderTodayReport();
+}
+
+/* ==========================================================
+   9. 打卡動作
+   ========================================================== */
+async function startTask(){
+  if (activeEntry()){ showNotice('請先結束當前任務！', 'var(--error)'); return; }
+  if (!navigator.onLine){ showNotice('離線中，無法打卡', 'var(--error)'); return; }
+
+  const task = selectedTask;
+  const row = await addEntry(task);
+  if (!row) return;
+
+  ENTRIES.unshift(rowToEntry(row));
+  writeCache(ENTRIES);
+  renderAll();
+  showNotice(`▶️ 任務「${task}」已開始`);
+}
+
+async function endTask(){
+  const act = activeEntry();
+  if (!act){ showNotice('尚未開始任務！', 'var(--error)'); return; }
+
+  const endTime = new Date();
+  const ms = endTime - new Date(act.startAt);
+
+  const ok = await finishEntry(act.id, endTime, ms);
+  if (!ok) return;
+
+  act.endAt = endTime.toISOString();
+  act.ms = ms;
+  writeCache(ENTRIES);
+  renderAll();
+  showNotice(`⏹ 任務已結束 | 時長：${formatDuration(ms)}`);
+}
+
+/* ==========================================================
+   10. 報表
+   ========================================================== */
+function generateDailyReport(){
+  const s = startOfDay(new Date());
+  const finished = ENTRIES.filter(e =>
+    new Date(e.startAt) >= s && typeof e.ms === 'number');
+
+  if (!finished.length){
+    showNotice('今日無紀錄', 'var(--error)');
+    hasReport = false;
+    renderTodayReport();
+    return;
+  }
+
+  const order = [];
+  const map = {};
+  let totalSec = 0;
+
+  finished.forEach(e => {
+    if (map[e.task] === undefined) order.push(e.task);
+    const sec = Math.floor(e.ms / 1000);
+    map[e.task] = (map[e.task] || 0) + sec;
+    totalSec += sec;
+  });
+
+  const elapsed = Math.floor((Date.now() - s.getTime()) / 1000);
+  const idleSec = elapsed - totalSec;
+
+  reportRows  = order.map(t => ({ task: t, duration: formatDuration(map[t] * 1000) }));
+  reportTotal = formatDuration(totalSec * 1000);
+  reportIdle  = formatDuration(idleSec * 1000);
+  hasReport   = true;
+
+  renderTodayReport();
+  showNotice('✅ 今日報表已生成');
+}
+
+function copyReport(){
+  if (!hasReport){ showNotice('無報表可複製', 'var(--error)'); return; }
+
+  let text = '任務\t累計時長\n';
+  reportRows.forEach(r => { text += `${r.task}\t${r.duration}\n`; });
+  text += `總時長\t${reportTotal}\n`;
+  text += `閒置時間\t${reportIdle}\n`;
+
+  const done = () => showNotice('✅ 報表已複製到剪貼簿');
+  const fail = () => showNotice('❌ 複製失敗', 'var(--error)');
+
+  if (navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(done).catch(fail);
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch { fail(); }
+    document.body.removeChild(ta);
+  }
+}
+
+/* ==========================================================
+   11. 分頁與範圍
+   ========================================================== */
+function switchTab(i){
+  document.querySelectorAll('#mainTabs button').forEach((b, idx) =>
+    b.classList.toggle('active', idx === i));
+  $('page0').classList.toggle('active', i === 0);
+  $('page1').classList.toggle('active', i === 1);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function setRange(key){
+  selectedRange = key;
+  document.querySelectorAll('#rangeTabs button').forEach(b =>
+    b.classList.toggle('active', b.textContent === RANGE_LABEL[key]));
+  renderSummary();
+  renderDayCards();
+}
+
+/* ==========================================================
+   12. 啟動
+   ========================================================== */
+function buildTaskSelect(){
+  const sel = $('taskSelect');
+  sel.innerHTML = TASKS.map(t => `<option>${t}</option>`).join('');
+  sel.value = selectedTask;
+  sel.onchange = () => { selectedTask = sel.value; };
+}
+
+function enterApp(user){
+  $('authScreen').style.display = 'none';
+  $('appShell').style.display = 'block';
+  $('userEmail').textContent = user.email || user.id;
+
+  ENTRIES = readCache();
+  renderAll();
+  fetchEntries();
+}
+
+function leaveApp(){
+  $('authScreen').style.display = 'block';
+  $('appShell').style.display = 'none';
+  ENTRIES = [];
+  hasReport = false;
+  reportRows = []; reportTotal = ''; reportIdle = '';
+  $('password').value = '';
+  setAuthMsg('');
+}
+
+async function boot(){
+  buildTaskSelect();
+
+  $('btnStart').onclick      = startTask;
+  $('btnEnd').onclick        = endTask;
+  $('btnDailyReport').onclick = generateDailyReport;
+  $('btnCopyReport').onclick  = copyReport;
+  $('btnLogin').onclick      = login;
+  $('btnSignup').onclick     = signup;
+  $('btnReset').onclick      = resetPassword;
+  $('btnLogout').onclick     = logout;
+
+  $('password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') login();
+  });
+
+  if (!configured){
+    setAuthMsg('尚未設定 Supabase 網址與金鑰。');
+    authBusy(true);
+    return;
+  }
+
+  const { data: { session } } = await db.auth.getSession();
+  if (session?.user){
+    enterApp(session.user);
+    migrateLocalData(session.user.id);
+  } else {
+    leaveApp();
+  }
+
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT'){
+      leaveApp();
+      return;
+    }
+    if (session?.user && $('appShell').style.display === 'none'){
+      enterApp(session.user);
+      migrateLocalData(session.user.id);
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && db && $('appShell').style.display === 'block'){
+      fetchEntries();
+    }
+  });
+
+  window.addEventListener('online', () => {
+    if (db && $('appShell').style.display === 'block') fetchEntries();
+  });
+
+  setInterval(() => {
+    if (!document.hidden &&
+        db &&
+        $('appShell').style.display === 'block' &&
+        navigator.onLine){
+      fetchEntries();
+    }
+  }, 30000);
+}
+
+setInterval(renderIdleTime, 1000);
+
+window.addEventListener('DOMContentLoaded', boot);
+</script>
+</body>
+</html>
