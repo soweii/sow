@@ -675,7 +675,7 @@ body{
 
       <div class="entries-box" id="entriesBox"></div>
 
-      <button class="btn btn-danger" onclick="clearEntriesOnly()">🗑 清空打卡紀錄（框內）</button>
+      <button class="btn btn-danger" onclick="clearEntriesOnly()">🗑 清空框內打卡紀錄</button>
     </div>
   </section>
 
@@ -979,7 +979,8 @@ function rowToEntry(r){
     task: r.task,
     startAt: r.start_at,
     endAt: r.end_at,
-    ms: typeof r.duration_ms === 'number' ? r.duration_ms : null
+    ms: typeof r.duration_ms === 'number' ? r.duration_ms : null,
+    inBox: r.in_box !== false
   };
 }
 
@@ -1111,9 +1112,9 @@ async function removeEntry(id){
   showNotice('✅ 已刪除');
 }
 
-/* 打卡頁「時間規劃」框內列出的紀錄 = 今天的全部紀錄 */
+/* 打卡頁「時間規劃」框內列出的紀錄 = 今天且 inBox=true 的紀錄 */
 function entriesInPunchBox(){
-  return entriesOfToday();
+  return entriesOfToday().filter(e => e.inBox !== false);
 }
 
 async function clearEntriesOnly(){
@@ -1125,12 +1126,14 @@ async function clearEntriesOnly(){
     return;
   }
 
-  if (!confirm(`確定要清空框內的 ${box.length} 筆紀錄嗎？\n\n這會一併從報表中移除這些紀錄。\n此操作無法復原。`)) return;
+  if (!confirm(`確定要清空框內的 ${box.length} 筆紀錄嗎？\n\n框內紀錄會隱藏，但報表中仍然保留。`)) return;
 
   const ids = box.map(e => e.id);
 
   setSync('syncing');
-  const { error } = await db.from(CFG.TABLE).delete().in('id', ids);
+  const { error } = await db.from(CFG.TABLE)
+    .update({ in_box: false })
+    .in('id', ids);
   if (error){
     console.error('[clear]', error);
     setSync('offline');
@@ -1138,7 +1141,7 @@ async function clearEntriesOnly(){
     return;
   }
 
-  ENTRIES = ENTRIES.filter(e => !ids.includes(e.id));
+  ENTRIES = ENTRIES.map(e => ids.includes(e.id) ? { ...e, inBox: false } : e);
   writeCache(ENTRIES);
   setSync('ok');
   renderAll();
@@ -1351,8 +1354,8 @@ function renderIdleTime(){
 }
 
 function renderEntries(){
-  // 框內＝今天的全部紀錄
-  const list = entriesOfToday()
+  // 框內＝今天且尚未被清掉的紀錄
+  const list = entriesInPunchBox()
     .slice()
     .sort((a,b) => new Date(b.startAt) - new Date(a.startAt));
 
