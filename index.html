@@ -448,6 +448,102 @@ body{
 .btn-accent:hover{background:var(--accent);color:#000;filter:brightness(1.08);}
 .btn-accent:active{color:#000;border-color:var(--accent);}
 
+/* ===== 底部彈出面板（清除範圍選擇） ===== */
+.sheet-mask{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.66);
+  -webkit-backdrop-filter:blur(4px);
+  backdrop-filter:blur(4px);
+  z-index:200;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .22s ease;
+}
+.sheet-mask.show{opacity:1;pointer-events:auto;}
+
+.sheet{
+  width:100%;
+  max-width:640px;
+  max-height:88vh;
+  display:flex;
+  flex-direction:column;
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-bottom:none;
+  border-radius:18px 18px 0 0;
+  padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px));
+  transform:translateY(100%);
+  transition:transform .26s cubic-bezier(.32,.72,0,1);
+  box-shadow:0 -10px 40px rgba(0,0,0,.6);
+}
+.sheet-mask.show .sheet{transform:translateY(0);}
+
+.sheet-grab{
+  width:40px;height:4px;border-radius:2px;
+  background:#444;margin:0 auto 12px;flex:0 0 auto;
+}
+.sheet-head{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  gap:12px;flex:0 0 auto;padding-bottom:4px;
+}
+.sheet-title{font-size:var(--fs-lg);font-weight:700;color:var(--text-primary);}
+.sheet-sub{font-size:var(--fs-xs);color:var(--text-tertiary);margin-top:4px;line-height:1.5;}
+.sheet-x{
+  flex:0 0 auto;width:30px;height:30px;border-radius:50%;
+  background:var(--bg-card);border:1px solid var(--border);
+  color:var(--text-secondary);font-size:15px;line-height:1;
+  cursor:pointer;font-family:inherit;
+}
+
+.sheet-tools{
+  display:flex;gap:8px;margin:8px 0 10px;flex:0 0 auto;
+}
+.sheet-tools button{
+  flex:1;font-size:var(--fs-sm);font-family:inherit;
+  padding:9px 4px;border-radius:9px;cursor:pointer;
+  background:var(--bg-card);border:1px solid var(--border);
+  color:var(--text-secondary);transition:all var(--ease);
+}
+.sheet-tools button:hover{border-color:var(--accent);color:var(--text-primary);}
+
+.sheet-list{
+  flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  border-top:1px solid var(--border);
+  border-bottom:1px solid var(--border);
+  margin-bottom:12px;
+  min-height:80px;
+}
+.pick{
+  display:flex;align-items:center;gap:12px;
+  padding:13px 2px;
+  border-bottom:1px solid rgba(51,51,51,.6);
+  cursor:pointer;
+}
+.pick:last-child{border-bottom:none;}
+.pick .box{
+  flex:0 0 auto;width:21px;height:21px;border-radius:6px;
+  border:1.5px solid #555;display:flex;align-items:center;justify-content:center;
+  font-size:13px;color:#000;transition:all var(--ease);
+}
+.pick.on .box{background:var(--accent);border-color:var(--accent);}
+.pick .box::after{content:'';}
+.pick.on .box::after{content:'✓';font-weight:700;}
+.pick .txt{flex:1;}
+.pick .t1{font-size:var(--fs-md);color:var(--text-primary);}
+.pick .t2{font-size:var(--fs-xs);color:var(--text-tertiary);margin-top:2px;}
+.pick .cnt{
+  font-size:var(--fs-xs);color:var(--accent);
+  background:rgba(255,204,102,.1);
+  padding:2px 8px;border-radius:20px;white-space:nowrap;
+}
+
+.sheet-foot{flex:0 0 auto;display:flex;flex-direction:column;gap:10px;}
+.sheet-foot .btn-danger{width:100%;}
+
 #authMsg{
   text-align:center;
   min-height:22px;
@@ -579,7 +675,7 @@ body{
 
       <div class="entries-box" id="entriesBox"></div>
 
-      <button class="btn btn-danger" onclick="clearEntriesOnly()">🗑 清空全部紀錄</button>
+      <button class="btn btn-danger" onclick="clearEntriesOnly()">🗑 清空全部打卡紀錄</button>
     </div>
   </section>
 
@@ -612,13 +708,39 @@ body{
 
       <div id="dayCards"></div>
 
-      <button class="btn btn-danger mt-20" onclick="clearHistoryOnly()">🗑 清除報表紀錄</button>
+      <button class="btn btn-danger mt-20" onclick="openClearReport()">🗑 清除報表紀錄</button>
     </div>
   </section>
 
 </div>
 
-<!-- ==================== 設定區 ==================== -->
+<!-- ==================== 清除報表：範圍選擇面板 ==================== -->
+<div class="sheet-mask" id="clearMask" onclick="if(event.target===this) closeClearSheet()">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-grab"></div>
+
+    <div class="sheet-head">
+      <div>
+        <div class="sheet-title">清除報表紀錄</div>
+        <div class="sheet-sub">勾選要清除的日期，只會刪除這些天的打卡紀錄。</div>
+      </div>
+      <button class="sheet-x" onclick="closeClearSheet()" aria-label="關閉">✕</button>
+    </div>
+
+    <div class="sheet-tools">
+      <button onclick="pickAllVisible(true)">全選</button>
+      <button onclick="pickAllVisible(false)">取消全選</button>
+      <button onclick="pickCurrentRange()">只選本月</button>
+    </div>
+
+    <div class="sheet-list" id="clearList"></div>
+
+    <div class="sheet-foot">
+      <button class="btn btn-danger" id="btnClearPicked" onclick="clearPicked()">清除已選日期</button>
+      <button class="btn" onclick="clearEverything()">⚠️ 刪除全部紀錄</button>
+    </div>
+  </div>
+</div>
 <script>
 window.APP_CONFIG = {
   SUPABASE_URL:      'https://cvuibkgrqbiqcgjfumsb.supabase.co',
@@ -740,6 +862,7 @@ let reportRows    = [];
 let reportTotal   = '';
 let reportIdle    = '';
 let hasReport     = false;
+let PICKED_DAYS   = new Set();   // 以當天 00:00 的 timestamp 為 key
 
 const STORAGE_KEY = 'taskEntries';
 const CACHE_KEY   = 'taskEntries.cache';
@@ -991,7 +1114,7 @@ async function removeEntry(id){
 
 async function clearEntriesOnly(){
   if (!db) return;
-  if (!confirm('確定要清空打卡紀錄嗎？此操作無法復原。')) return;
+  if (!confirm('確定要清空「全部」打卡紀錄嗎？\n\n這會刪除所有日期的紀錄，報表也會一起變空。\n此操作無法復原。')) return;
 
   const { data: { user } } = await db.auth.getUser();
   if (!user) return;
@@ -1011,9 +1134,150 @@ async function clearEntriesOnly(){
   showNotice('✅ 打卡紀錄已清空');
 }
 
-function clearHistoryOnly(){
-  if (!confirm('確定要清除報表紀錄嗎？\n（雲端架構下，打卡紀錄與報表是同一份資料，會一併清除）')) return;
-  clearEntriesOnly();
+/* ==========================================================
+   6-b. 清除報表：按日期選擇範圍
+   ========================================================== */
+function dayKey(date){ return startOfDay(date).getTime(); }
+function keyToDate(k){ return new Date(Number(k)); }
+
+/* 依日期分組（新到舊） */
+function groupedByDay(list){
+  const map = new Map();
+  list.forEach(e => {
+    const k = dayKey(new Date(e.startAt));
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(e);
+  });
+  return [...map.entries()]
+    .map(([k, arr]) => ({
+      key: k,
+      date: new Date(Number(k)),
+      count: arr.length,
+      ms: arr.reduce((a, e) => a + (e.ms || 0), 0),
+      entries: arr
+    }))
+    .sort((a, b) => b.key - a.key);
+}
+
+function openClearReport(){
+  const completed = ENTRIES.filter(e => typeof e.ms === 'number');
+  if (!completed.length){
+    showNotice('目前沒有可清除的報表紀錄', 'var(--warning)');
+    return;
+  }
+  PICKED_DAYS = new Set();
+  renderClearList();
+  $('clearMask').classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeClearSheet(){
+  $('clearMask').classList.remove('show');
+  document.body.style.overflow = '';
+  PICKED_DAYS = new Set();
+}
+
+function renderClearList(){
+  const el = $('clearList');
+  const days = groupedByDay(ENTRIES.filter(e => typeof e.ms === 'number'));
+
+  if (!days.length){
+    el.innerHTML = '<div class="empty-tip" style="padding:24px 0;">沒有可清除的紀錄</div>';
+    updateClearBtn();
+    return;
+  }
+
+  el.innerHTML = '';
+  days.forEach(d => {
+    const row = document.createElement('div');
+    row.className = 'pick' + (PICKED_DAYS.has(d.key) ? ' on' : '');
+
+    row.innerHTML = `
+      <div class="box"></div>
+      <div class="txt">
+        <div class="t1">${dayTitle(d.date)}</div>
+        <div class="t2">總計 ${formatDuration(d.ms)}</div>
+      </div>
+      <div class="cnt">${d.count} 筆</div>`;
+
+    row.onclick = () => {
+      if (PICKED_DAYS.has(d.key)) PICKED_DAYS.delete(d.key);
+      else PICKED_DAYS.add(d.key);
+      row.classList.toggle('on');
+      updateClearBtn();
+    };
+
+    el.appendChild(row);
+  });
+
+  updateClearBtn();
+}
+
+function pickAllVisible(on){
+  PICKED_DAYS = on
+    ? new Set(groupedByDay(ENTRIES.filter(e => typeof e.ms === 'number')).map(d => d.key))
+    : new Set();
+  renderClearList();
+}
+
+function pickCurrentRange(){
+  const list = entriesInRange(selectedRange);
+  PICKED_DAYS = new Set(list.map(e => dayKey(new Date(e.startAt))));
+  renderClearList();
+}
+
+function updateClearBtn(){
+  const btn = $('btnClearPicked');
+  if (!btn) return;
+  const n = PICKED_DAYS.size;
+  btn.disabled = n === 0;
+  btn.textContent = n ? `清除已選 ${n} 天` : '請先選擇日期';
+}
+
+async function clearPicked(){
+  if (!db) return;
+  const days = [...PICKED_DAYS].map(k => new Date(Number(k)));
+  if (!days.length) return;
+
+  const min = new Date(Math.min(...days));
+  const max = new Date(Math.max(...days));
+  min.setHours(0, 0, 0, 0);
+  max.setHours(24, 0, 0, 0);   // 含當天
+
+  if (!confirm(`這會清除「已選 ${days.length} 天」的紀錄，\n以及這些日期之間未勾選的其他紀錄。\n\n此操作無法復原。`)) return;
+
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return;
+
+  setSync('syncing');
+  const { error } = await db.from(CFG.TABLE)
+    .delete()
+    .eq('user_id', user.id)
+    .gte('start_at', min.toISOString())
+    .lt('start_at', max.toISOString());
+
+  if (error){
+    console.error('[clear-picked]', error);
+    setSync('offline');
+    showNotice('清除失敗', 'var(--error)');
+    return;
+  }
+
+  // 本地只移除「已勾選」的那幾天（雲端為區間刪除，重抓後會完全一致）
+  const pickedSet = PICKED_DAYS;
+  ENTRIES = ENTRIES.filter(e => !pickedSet.has(dayKey(new Date(e.startAt))));
+  writeCache(ENTRIES);
+  setSync('ok');
+  closeClearSheet();
+  renderAll();
+  showNotice(`✅ 已清除 ${days.length} 天紀錄`);
+  fetchEntries();
+}
+
+async function clearEverything(){
+  if (!confirm('⚠️ 確定要刪除「全部」紀錄嗎？\n\n打卡紀錄與報表會全部清空，無法復原。')) return;
+  closeClearSheet();
+  await clearEntriesOnly();
 }
 
 /* ==========================================================
