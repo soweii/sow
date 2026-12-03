@@ -675,8 +675,7 @@ body{
 
       <div class="entries-box" id="entriesBox"></div>
 
-      <button class="btn" onclick="archivePunchBox()">📊 歸入報表（鎖定框內紀錄）</button>
-      <button class="btn btn-danger" onclick="clearEntriesOnly()">🗑 清空框內打卡紀錄</button>
+      <button class="btn btn-danger" onclick="clearEntriesOnly()">🗑 清空打卡紀錄（框內）</button>
     </div>
   </section>
 
@@ -980,8 +979,7 @@ function rowToEntry(r){
     task: r.task,
     startAt: r.start_at,
     endAt: r.end_at,
-    ms: typeof r.duration_ms === 'number' ? r.duration_ms : null,
-    archived: r.archived === true
+    ms: typeof r.duration_ms === 'number' ? r.duration_ms : null
   };
 }
 
@@ -1096,11 +1094,6 @@ async function finishEntry(id, endDate, ms){
 
 async function removeEntry(id){
   if (!db) return;
-  const target = ENTRIES.find(e => e.id === id);
-  if (target && target.archived){
-    showNotice('此筆已歸入報表，請到報表頁清除', 'var(--warning)');
-    return;
-  }
   if (!confirm('刪除這筆紀錄？')) return;
 
   setSync('syncing');
@@ -1118,9 +1111,9 @@ async function removeEntry(id){
   showNotice('✅ 已刪除');
 }
 
-/* 打卡頁「時間規劃」框內列出的紀錄 = 今天、且尚未歸入報表 */
+/* 打卡頁「時間規劃」框內列出的紀錄 = 今天的全部紀錄 */
 function entriesInPunchBox(){
-  return entriesOfToday().filter(e => !e.archived);
+  return entriesOfToday();
 }
 
 async function clearEntriesOnly(){
@@ -1132,7 +1125,7 @@ async function clearEntriesOnly(){
     return;
   }
 
-  if (!confirm(`確定要清空框內的 ${box.length} 筆紀錄嗎？\n\n只會清除今天尚未歸入報表的打卡，\n已經進入報表的紀錄不會受影響。\n此操作無法復原。`)) return;
+  if (!confirm(`確定要清空框內的 ${box.length} 筆紀錄嗎？\n\n這會一併從報表中移除這些紀錄。\n此操作無法復原。`)) return;
 
   const ids = box.map(e => e.id);
 
@@ -1152,43 +1145,13 @@ async function clearEntriesOnly(){
   showNotice(`✅ 已清除框內 ${ids.length} 筆紀錄`);
 }
 
-/* 把框內紀錄歸入報表（歸入後不再被「清空」影響） */
-async function archivePunchBox(){
-  if (!db) return;
-
-  const box = entriesInPunchBox().filter(e => typeof e.ms === 'number');
-  if (!box.length){
-    showNotice('框內沒有已完成的紀錄可歸入報表', 'var(--warning)');
-    return;
-  }
-
-  if (!confirm(`要把框內 ${box.length} 筆已完成的紀錄歸入報表嗎？\n\n歸入後這些紀錄不會再被「清空打卡紀錄」清掉。`)) return;
-
-  const ids = box.map(e => e.id);
-
-  setSync('syncing');
-  const { error } = await db.from(CFG.TABLE).update({ archived: true }).in('id', ids);
-  if (error){
-    console.error('[archive]', error);
-    setSync('offline');
-    showNotice('歸入報表失敗', 'var(--error)');
-    return;
-  }
-
-  ENTRIES = ENTRIES.map(e => ids.includes(e.id) ? { ...e, archived: true } : e);
-  writeCache(ENTRIES);
-  setSync('ok');
-  renderAll();
-  showNotice(`✅ 已歸入報表 ${ids.length} 筆`);
-}
-
 /* ==========================================================
    6-b. 清除報表：按日期選擇範圍
    ========================================================== */
 function dayKey(date){ return startOfDay(date).getTime(); }
 function keyToDate(k){ return new Date(Number(k)); }
 
-/* 依日期分組（新到舊）；只列入已歸入報表的紀錄 */
+/* 依日期分組（新到舊）；只列入已完成的紀錄 */
 function groupedByDay(list){
   const map = new Map();
   list.forEach(e => {
@@ -1207,12 +1170,13 @@ function groupedByDay(list){
     .sort((a, b) => b.key - a.key);
 }
 
-function archivedList(){
-  return ENTRIES.filter(e => e.archived && typeof e.ms === 'number');
+/* 報表 = 所有已完成的紀錄（打完卡就直接算進去） */
+function completedEntries(){
+  return ENTRIES.filter(e => typeof e.ms === 'number');
 }
 
 function openClearReport(){
-  if (!archivedList().length){
+  if (!completedEntries().length){
     showNotice('報表目前沒有紀錄可清除', 'var(--warning)');
     return;
   }
@@ -1230,7 +1194,7 @@ function closeClearSheet(){
 
 function renderClearList(){
   const el = $('clearList');
-  const days = groupedByDay(archivedList());
+  const days = groupedByDay(completedEntries());
 
   if (!days.length){
     el.innerHTML = '<div class="empty-tip" style="padding:24px 0;">報表目前沒有紀錄</div>';
@@ -1266,7 +1230,7 @@ function renderClearList(){
 
 function pickAllVisible(on){
   PICKED_DAYS = on
-    ? new Set(groupedByDay(archivedList()).map(d => d.key))
+    ? new Set(groupedByDay(completedEntries()).map(d => d.key))
     : new Set();
   renderClearList();
 }
@@ -1283,17 +1247,17 @@ async function clearPicked(){
   if (!db) return;
   if (!PICKED_DAYS.size) return;
 
-  const targets = archivedList().filter(e => PICKED_DAYS.has(dayKey(new Date(e.startAt))));
+  const targets = completedEntries().filter(e => PICKED_DAYS.has(dayKey(new Date(e.startAt))));
   if (!targets.length){
     showNotice('所選日期沒有報表紀錄', 'var(--warning)');
     return;
   }
 
-  if (!confirm(`確定要清除報表中「已選 ${PICKED_DAYS.size} 天」的 ${targets.length} 筆紀錄嗎？\n\n只會刪除已歸入報表的紀錄。\n此操作無法復原。`)) return;
+  if (!confirm(`確定要清除報表中「已選 ${PICKED_DAYS.size} 天」的 ${targets.length} 筆紀錄嗎？\n\n此操作無法復原。`)) return;
 
   setSync('syncing');
   const { error } = await db.from(CFG.TABLE)
-    .update({ archived: false })
+    .delete()
     .in('id', targets.map(e => e.id));
 
   if (error){
@@ -1304,25 +1268,25 @@ async function clearPicked(){
   }
 
   const ids = new Set(targets.map(e => e.id));
-  ENTRIES = ENTRIES.map(e => ids.has(e.id) ? { ...e, archived: false } : e);
+  ENTRIES = ENTRIES.filter(e => !ids.has(e.id));
   writeCache(ENTRIES);
   setSync('ok');
   closeClearSheet();
   renderAll();
-  showNotice(`✅ 已從報表移除 ${ids.size} 筆紀錄`);
+  showNotice(`✅ 已清除報表 ${ids.size} 筆紀錄`);
 }
 
 async function clearEverything(){
-  const targets = archivedList();
+  const targets = completedEntries();
   if (!targets.length){
     showNotice('報表目前沒有紀錄', 'var(--warning)');
     return;
   }
-  if (!confirm(`⚠️ 確定要清除報表全部 ${targets.length} 筆紀錄嗎？\n\n打卡頁框內的未歸入紀錄不會受影響。\n此操作無法復原。`)) return;
+  if (!confirm(`⚠️ 確定要清除報表全部 ${targets.length} 筆紀錄嗎？\n\n打卡頁今天未結束的紀錄不受影響。\n此操作無法復原。`)) return;
 
   setSync('syncing');
   const { error } = await db.from(CFG.TABLE)
-    .update({ archived: false })
+    .delete()
     .in('id', targets.map(e => e.id));
 
   if (error){
@@ -1333,7 +1297,7 @@ async function clearEverything(){
   }
 
   const ids = new Set(targets.map(e => e.id));
-  ENTRIES = ENTRIES.map(e => ids.has(e.id) ? { ...e, archived: false } : e);
+  ENTRIES = ENTRIES.filter(e => !ids.has(e.id));
   writeCache(ENTRIES);
   setSync('ok');
   closeClearSheet();
@@ -1352,18 +1316,13 @@ function entriesInRange(range){
   const { start, end } = rangeInterval(range);
   return ENTRIES.filter(e => {
     const d = new Date(e.startAt);
-    return d >= start && d < end && typeof e.ms === 'number' && e.archived;
+    return d >= start && d < end && typeof e.ms === 'number';
   });
 }
 
 function entriesOfToday(){
   const s = startOfDay(new Date());
   return ENTRIES.filter(e => new Date(e.startAt) >= s);
-}
-
-/* 報表／打卡共用：只有「已歸入報表」的紀錄才算進統計 */
-function archivedOnly(){
-  return ENTRIES.filter(e => e.archived);
 }
 
 /* ==========================================================
@@ -1392,7 +1351,7 @@ function renderIdleTime(){
 }
 
 function renderEntries(){
-  // 框內＝今天的全部紀錄（含已歸入報表，但已歸入的不可刪）
+  // 框內＝今天的全部紀錄
   const list = entriesOfToday()
     .slice()
     .sort((a,b) => new Date(b.startAt) - new Date(a.startAt));
@@ -1417,8 +1376,7 @@ function renderEntries(){
 
     if (e.endAt){
       metaEl.textContent =
-        `${formatTime(new Date(e.startAt))} → ${formatTime(new Date(e.endAt))} | ${formatDuration(e.ms || 0)}` +
-        (e.archived ? ' | 📊 已入報表' : '');
+        `${formatTime(new Date(e.startAt))} → ${formatTime(new Date(e.endAt))} | ${formatDuration(e.ms || 0)}`;
     } else {
       metaEl.textContent = `${formatTime(new Date(e.startAt))} → (進行中...)`;
     }
@@ -1427,14 +1385,7 @@ function renderEntries(){
     del.className = 'del';
     del.textContent = '✕';
     del.title = '刪除';
-    del.onclick = ev => {
-      ev.stopPropagation();
-      if (e.archived){
-        showNotice('此筆已歸入報表，請到報表頁清除', 'var(--warning)');
-        return;
-      }
-      removeEntry(e.id);
-    };
+    del.onclick = ev => { ev.stopPropagation(); removeEntry(e.id); };
 
     box.appendChild(taskEl);
     box.appendChild(metaEl);
