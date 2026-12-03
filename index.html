@@ -1126,7 +1126,22 @@ async function clearEntriesOnly(){
     return;
   }
 
-  if (!confirm(`確定要清空框內的 ${box.length} 筆紀錄嗎？\n\n框內紀錄會隱藏，但報表中仍然保留。`)) return;
+  const running = box.filter(e => !e.endAt);
+  const tip = running.length
+    ? `\n\n⚠️ 目前有 ${running.length} 筆進行中的任務，會先自動結束再加入報表。`
+    : '';
+
+  if (!confirm(`確定要清空框內的 ${box.length} 筆紀錄嗎？\n\n框內紀錄會隱藏，但報表中仍然保留。${tip}`)) return;
+
+  // 先結束進行中的任務（記錄結束時間），才會計入報表
+  for (const e of running){
+    const endTime = new Date();
+    const ms = endTime - new Date(e.startAt);
+    const ok = await finishEntry(e.id, endTime, ms);
+    if (!ok) return;
+    e.endAt = endTime.toISOString();
+    e.ms = ms;
+  }
 
   const ids = box.map(e => e.id);
 
