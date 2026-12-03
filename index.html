@@ -1135,6 +1135,15 @@ async function clearEntriesOnly(){
     .update({ in_box: false })
     .in('id', ids);
   if (error){
+    // 如果資料庫還沒加 in_box 欄位，先只在本地隱藏
+    if (String(error.message||'').includes('in_box')){
+      ENTRIES = ENTRIES.map(e => ids.includes(e.id) ? { ...e, inBox: false } : e);
+      writeCache(ENTRIES);
+      setSync('ok');
+      renderAll();
+      showNotice(`✅ 已清除框內 ${ids.length} 筆紀錄（本地）`);
+      return;
+    }
     console.error('[clear]', error);
     setSync('offline');
     showNotice('清空失敗', 'var(--error)');
